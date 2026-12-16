@@ -1,0 +1,88 @@
+//
+//  DetailsStepView.swift
+//  Kohere
+//
+//  Created by soomin on 6/23/26.
+//
+
+import ComposableArchitecture
+import KohereDesignSystem
+import KohereLocalization
+import KohereProfileForm
+import SwiftUI
+
+struct DetailsStepView: View {
+    
+    // MARK: - Properties
+    
+    @Bindable var store: StoreOf<TenantOnboardingFeature>
+    @Binding var activeField: OnboardingField?
+    var keyboardField: FocusState<OnboardingField?>.Binding
+    
+    var selectedVisaOption: Binding<DropdownMenuOption?> {
+        Binding(
+            get: {
+                store.selectedVisa.map(DropdownMenuOption.init)
+            },
+            set: { option in
+                store.selectedVisa = option?.visaType
+            }
+        )
+    }
+    
+    var selectedGenderOption: Binding<DropdownMenuOption?> {
+        Binding(
+            get: {
+                store.selectedGender.map(DropdownMenuOption.init)
+            },
+            set: { option in
+                store.selectedGender = option?.gender
+            }
+        )
+    }
+    
+    // MARK: - Body
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 72) {
+            Text(.onboardingTenantDetailsTitle)
+                .kohereTextStyle(.heading1Bold)
+                .foregroundColor(.neutral90)
+                .padding(.top, 40)
+            
+            VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(.onboardingProfileVisaStatus)
+                        .kohereTextStyle(.label2Semibold)
+                        .foregroundStyle(.neutral90)
+                    
+                    KohereDropdownMenu(selectedOption: selectedVisaOption, activeField: $activeField, equals: .visaStatus,
+                                       options: DropdownMenuOption.visas, listHeight: 239, onExpand: { keyboardField.wrappedValue = nil })
+                }
+                .zIndex(4)
+                
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(.onboardingProfileNationality)
+                            .kohereTextStyle(.label2Semibold)
+                            .foregroundStyle(.neutral90)
+                        
+                        KohereDropdownMenu(selectedOption: $store.selectedNationality, activeField: $activeField, equals: .nationality,
+                                           options: DropdownMenuOption.nationalities, listHeight: 176, onExpand: { keyboardField.wrappedValue = nil })
+                    }
+                    .zIndex(2)
+                    
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(.onboardingProfileGender)
+                            .kohereTextStyle(.label2Semibold)
+                            .foregroundStyle(.neutral90)
+                        
+                        KohereDropdownMenu(selectedOption: selectedGenderOption, activeField: $activeField, equals: .gender,
+                                           options: DropdownMenuOption.genders, listHeight: 92, onExpand: { keyboardField.wrappedValue = nil })
+                    }
+                    .zIndex(1)
+                }
+            }
+        }
+    }
+}

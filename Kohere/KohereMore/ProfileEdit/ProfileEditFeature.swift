@@ -1,0 +1,159 @@
+//
+//  ProfileEditFeature.swift
+//  Kohere
+//
+//  Created by Codex on 6/26/26.
+//
+
+import ComposableArchitecture
+import Foundation
+import KohereData
+import KohereDomain
+import KohereProfileForm
+
+@Reducer
+public struct ProfileEditFeature {
+    @Dependency(\.updateProfileUseCase)
+    var updateProfileUseCase
+
+    // MARK: - State
+
+    @ObservableState
+    public struct State: Equatable {
+        var nickname: String
+        var email: String
+
+        var selectedNationality: DropdownMenuOption?
+        var selectedGender: DropdownMenuOption?
+        var selectedVisa: DropdownMenuOption?
+        var isSaving = false
+        private let userProfile: UserProfile?
+
+        var isSaveButtonEnabled: Bool {
+            !isSaving
+            && profileUpdate != nil
+            && hasChanges
+        }
+
+        var profileUpdate: UserProfileUpdate? {
+            guard hasRequiredFields,
+                  let visaType = selectedVisa?.visaType
+            else { return nil }
+
+            return UserProfileUpdate(
+                gender: selectedGender?.gender,
+                birthDate: userProfile?.birthDate,
+                country: selectedNationality?.nationalityCountryCode ?? userProfile?.country,
+                occupation: nil,
+                visaType: visaType,
+                name: userProfile?.name,
+                phoneNumber: userProfile?.phoneNumber,
+                marketingAgreed: userProfile?.marketingAgreed
+            )
+        }
+
+        private var hasRequiredFields: Bool {
+            selectedVisa != nil
+        }
+
+        var displayName: String {
+            Self.normalizedText(userProfile?.name ?? "")
+        }
+
+        init(userProfile: UserProfile? = nil) {
+            self.userProfile = userProfile
+            nickname = userProfile?.nickname ?? ""
+            email = userProfile?.email ?? ""
+            selectedNationality = Self.nationalityOption(from: userProfile?.country)
+            selectedGender = Self.genderOption(from: userProfile?.gender)
+            selectedVisa = Self.visaOption(from: userProfile?.visaType)
+        }
+
+        private var hasChanges: Bool {
+            selectedNationality != Self.nationalityOption(from: userProfile?.country)
+            || selectedGender != Self.genderOption(from: userProfile?.gender)
+            || selectedVisa != Self.visaOption(from: userProfile?.visaType)
+        }
+
+        nonisolated private static func normalizedText(_ text: String) -> String {
+            text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        private static func genderOption(from rawValue: String?) -> DropdownMenuOption? {
+            guard let rawValue,
+                  let gender = Gender(rawValue: rawValue)
+            else { return nil }
+
+            return DropdownMenuOption(gender)
+        }
+
+        private static func visaOption(from rawValue: String?) -> DropdownMenuOption? {
+            guard let rawValue,
+                  let visaType = VisaType(rawValue: rawValue)
+            else { return nil }
+
+            return DropdownMenuOption(visaType)
+        }
+
+        private static func nationalityOption(from countryCode: String?) -> DropdownMenuOption? {
+            DropdownMenuOption.nationalityOption(countryCode: countryCode)
+        }
+    }
+
+    // MARK: - Action
+
+    public enum Action: BindableAction, Equatable {
+        case binding(BindingAction<State>)
+        case backButtonTapped
+        case saveButtonTapped
+        case updateProfileResponse(Result<UserProfile, DataError>)
+        case delegate(Delegate)
+    }
+
+    public enum Delegate: Equatable {
+        case profileUpdated(UserProfile)
+    }
+
+    // MARK: - Reducer Body
+
+    public var body: some Reducer<State, Action> {
+        BindingReducer()
+        Reduce { state, action in
+            switch action {
+            case .binding:
+                return .none
+
+            case .backButtonTapped:
+                return .none
+
+            case .saveButtonTapped:
+                guard state.isSaveButtonEnabled,
+                      let update = state.profileUpdate
+                else { return .none }
+
+                state.isSaving = true
+                let updateProfileUseCase = updateProfileUseCase
+
+                return .run { send in
+                    do {
+                        let userProfile = try await updateProfileUseCase.execute(update)
+                        await send(.updateProfileResponse(.success(userProfile)))
+                    } catch {
+                        await send(.updateProfileResponse(.failure(DataError.from(error))))
+                    }
+                }
+
+            case let .updateProfileResponse(.success(userProfile)):
+                state.isSaving = false
+                return .send(.delegate(.profileUpdated(userProfile)))
+
+            case .updateProfileResponse(.failure):
+                state.isSaving = false
+                return .none
+
+            case .delegate:
+                return .none
+            }
+        }
+    }
+}
